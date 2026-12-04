@@ -1,0 +1,5 @@
+# Shell settings uses only its own row. The two executor rows it edits live in
+# the profile patch and are written at runtime, not declared here.
+- insert:
+    - id: shell-settings
+      name: '@godgavin/dsh-shell-settings'
