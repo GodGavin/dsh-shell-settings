@@ -38,7 +38,7 @@ const EXECUTORS = {
 
 interface ShellCandidate {
   /** Executable family, as the selector groups them. */
-  kind: 'pwsh7' | 'powershell' | 'bash' | 'sh' | 'zsh' | 'fish' | 'cmd' | 'wsl-bash' | 'custom'
+  kind: 'pwsh7' | 'powershell' | 'bash' | 'wsl-bash' | 'custom'
   path: string
   source: 'configured' | 'path' | 'known-dir'
   exists: boolean
@@ -196,31 +196,18 @@ async function allCandidates(subprocess: any, configured: string | undefined): P
   }
   if (bashPath !== undefined) await add(bashPath, 'bash', 'path', true)
 
-  // Everything below is shown for reference. None of it can own ctx.shell.
-  const localAppData = process.env.LOCALAPPDATA ?? ''
-  const reference: Array<[string, ShellCandidate['kind'], string | undefined]> = [
-    [join(localAppData, 'Programs', 'Git', 'usr', 'bin', 'sh.exe'), 'sh', undefined],
-    [
-      join(systemRoot, 'System32', 'cmd.exe'),
-      'cmd',
-      'Windows command interpreter; DSH never uses it for agent commands',
-    ],
-    [
-      join(systemRoot, 'System32', 'bash.exe'),
+  // One exception to "switchable only": if a bare `bash` would resolve to the
+  // WSL launcher, the executor is about to run something that is not a shell at
+  // all. That single fact is worth surfacing even though it cannot be selected.
+  const wsl = join(systemRoot, 'System32', 'bash.exe')
+  if (await fileExists(wsl)) {
+    await add(
+      wsl,
       'wsl-bash',
+      'known-dir',
+      false,
       'The WSL launcher, not a shell. A bare "bash" on Windows can resolve to it, which is why DSH disables tool-bash on win32.',
-    ],
-  ]
-  for (const [path, kind, warning] of reference) {
-    if (await fileExists(path)) await add(path, kind, 'known-dir', false, warning)
-  }
-  for (const name of ['zsh', 'fish'] as const) {
-    try {
-      const resolved = await subprocess?.resolveExecutable?.(name)
-      if (typeof resolved === 'string' && resolved !== '') await add(resolved, name, 'path', false)
-    } catch {
-      /* not installed */
-    }
+    )
   }
 
   return out

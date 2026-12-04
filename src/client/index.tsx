@@ -43,8 +43,8 @@ const zh = {
   sandboxNotice: '仅保证在 danger-full-access 下可用。workspace-write 会用受限令牌启动子进程，Git Bash 与 Windows PowerShell 5.1 都可能启动失败（Win32 5 / Win32 1260）。',
   switchTitle: '切换执行器',
   switchHint: '两者互斥：ctx.shell 是单例服务，同时启用会导致注册冲突。切换会改写 profile 配置并触发热重载。',
-  enableBash: '使用 Git Bash',
-  enableBashWhy: 'Windows 上默认推荐：bash 已在 PATH 中，无需额外安装。',
+  enableBash: '使用 bash',
+  enableBashWhy: 'DSH 以 "bash -c <命令>" 执行。具体跑哪个 bash 由 PATH 决定——本机解析到 Git 自带的 bash。',
   enablePwsh: '使用 PowerShell',
   enablePwshWhy: '需要机器上存在 pwsh 7 或 Windows PowerShell。',
   active: '使用中',
@@ -73,7 +73,7 @@ const zh = {
   bothEnabled: '两个执行器都被启用了，这会导致注册冲突。请只保留一个。',
   noneEnabled: '两个执行器都被禁用了，执行命令会失败。',
   probeError: '配置探测出错',
-  famBash: 'Git Bash',
+  famBash: 'bash',
   famPwsh: 'PowerShell',
   famUnknown: '未知',
   noneTitle: '当前没有可用的 Shell 执行器',
@@ -83,17 +83,14 @@ const zh = {
   restartTitle: '需要重启 DSH 才生效',
   restartBody: 'ctx.shell 是单例服务，热重载时新旧执行器会争抢同一个注册位。配置已写入，但只有重启 DSH 才能稳定切换。',
   bashNoPath: 'bash 的路径由 PATH 决定，无法在此配置：dsh-bash-local 的启动参数固定为命令名 bash，不接受路径覆盖。',
-  candidatesPwsh: '可切换的 Shell 执行器',
-  candidatesBash: '仅检测到（仅供参考）',
-  switchableHint: '只有这两个家族能接管 ctx.shell；Agent 执行命令走的是其中之一。',
-  referenceHint: '这些不会被 Agent 用于执行命令，只用于确认机器上装了什么。',
+  candidatesPwsh: '检测到的 Shell',
+  switchableHint: '只有标为可切换的才能接管 ctx.shell；Agent 执行命令走的是其中之一。',
   kindPwsh7: 'PowerShell 7',
   kindPowershell: 'Windows PowerShell',
-  kindBash: 'Git Bash',
-  kindSh: 'Git sh',
-  kindCmd: 'CMD',
+  kindBash: 'bash',
   kindWsl: 'WSL 启动器',
   noSwitch: '不可切换',
+  bashResolvedNote: 'DSH 执行 "bash -c"，不指定路径：实际用哪个 bash 取决于 PATH。',
   appliedRestart: '已写入配置。请完全退出 DSH 后重新启动以完成切换。',
 }
 
@@ -119,8 +116,8 @@ const en = {
   sandboxNotice: 'Only guaranteed under danger-full-access. workspace-write starts children with a restricted token, and both Git Bash and Windows PowerShell 5.1 may fail (Win32 5 / Win32 1260).',
   switchTitle: 'Executor',
   switchHint: 'They are exclusive: ctx.shell is a singleton, and enabling both breaks registration. Switching rewrites the profile config and triggers a hot reload.',
-  enableBash: 'Use Git Bash',
-  enableBashWhy: 'Recommended on Windows: bash is already on PATH, nothing to install.',
+  enableBash: 'Use bash',
+  enableBashWhy: 'DSH runs "bash -c <command>". Which bash that is comes from PATH — on this machine it resolves to the Git one.',
   enablePwsh: 'Use PowerShell',
   enablePwshWhy: 'Requires pwsh 7 or Windows PowerShell on this machine.',
   active: 'active',
@@ -149,7 +146,7 @@ const en = {
   bothEnabled: 'Both executors are enabled, which breaks registration. Keep exactly one.',
   noneEnabled: 'Both executors are disabled, so commands will fail.',
   probeError: 'Could not inspect the configuration',
-  famBash: 'Git Bash',
+  famBash: 'bash',
   famPwsh: 'PowerShell',
   famUnknown: 'Unknown',
   noneTitle: 'No usable shell executor',
@@ -159,17 +156,14 @@ const en = {
   restartTitle: 'Restart DSH to apply',
   restartBody: 'ctx.shell is a singleton: during a hot reload the old and new executors compete for the same registration slot. The config is written, but only a restart applies the switch reliably.',
   bashNoPath: 'The bash path comes from PATH and cannot be set here: dsh-bash-local launches the literal command name bash and accepts no path override.',
-  candidatesPwsh: 'Switchable shell executor',
-  candidatesBash: 'Detected only (for reference)',
-  switchableHint: 'Only these families can own ctx.shell; agent commands run through one of them.',
-  referenceHint: 'These never run agent commands. They are listed so you can see what the machine has.',
+  candidatesPwsh: 'Detected shells',
+  switchableHint: 'Only rows marked switchable can own ctx.shell; agent commands run through one of them.',
   kindPwsh7: 'PowerShell 7',
   kindPowershell: 'Windows PowerShell',
-  kindBash: 'Git Bash',
-  kindSh: 'Git sh',
-  kindCmd: 'CMD',
+  kindBash: 'bash',
   kindWsl: 'WSL launcher',
   noSwitch: 'not switchable',
+  bashResolvedNote: 'DSH runs "bash -c" with no fixed path, so which bash it uses depends on PATH.',
   appliedRestart: 'Written. Fully quit DSH and start it again to finish switching.',
 }
 
@@ -445,6 +439,11 @@ export function ShellSettingsSection(props: { t: (key: string) => string }): Rea
           <span style={label}>{t('patchPath')}</span>
           <span style={mono}>{state.profilePatch}</span>
         </div>
+        {state.family === 'bash' ? (
+          <p style={{ fontSize: 12, opacity: 0.7, margin: '10px 0 0', lineHeight: 1.6 }}>
+            {t('bashResolvedNote')}
+          </p>
+        ) : null}
       </div>
 
       {/* Sandbox notice */}
@@ -529,43 +528,30 @@ export function ShellSettingsSection(props: { t: (key: string) => string }): Rea
           <p style={{ fontSize: 12, opacity: 0.7 }}>{t('noCandidates')}</p>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            {([
-              [true, t('candidatesPwsh'), t('switchableHint')],
-              [false, t('candidatesBash'), t('referenceHint')],
-            ] as const).map(([switchable, heading, hint]) => {
-              const rows = state.candidates.filter(candidate => candidate.switchable === switchable)
-              if (rows.length === 0) return null
-              return (
-                <div key={heading}>
-                  <div style={{ ...label, marginBottom: 2 }}>{heading}</div>
-                  <div style={{ fontSize: 11, opacity: 0.55, marginBottom: 8 }}>{hint}</div>
-                  <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
-                    {rows.map(candidate => (
-                      <li key={candidate.path} style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                        {badge(candidate.exists ? t('candidateOk') : t('candidateMissing'), candidate.exists ? 'ok' : 'muted')}
-                        {badge(kindLabel(candidate.kind, t), candidate.switchable ? 'ok' : 'muted')}
-                        <span style={{ ...mono, flex: '1 1 220px' }}>{candidate.path}</span>
-                        <span style={{ fontSize: 11, opacity: 0.6 }}>{candidate.source}</span>
-                        {candidate.exists && candidate.switchable && candidate.kind !== 'bash' ? (
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => { setPathDraft(candidate.path); setPathCheck({ ok: true, text: t('pathOk') }) }}
-                          >
-                            {t('useThis')}
-                          </button>
-                        ) : null}
-                        {candidate.warning === undefined ? null : (
-                          <div style={{ flex: '1 1 100%', fontSize: 11, color: '#b26a00', lineHeight: 1.6 }}>
-                            {candidate.warning}
-                          </div>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )
-            })}
+            <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {state.candidates.map(candidate => (
+                <li key={candidate.path} style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                  {badge(candidate.exists ? t('candidateOk') : t('candidateMissing'), candidate.exists ? 'ok' : 'muted')}
+                  {badge(kindLabel(candidate.kind, t), candidate.switchable ? 'ok' : 'warn')}
+                  <span style={{ ...mono, flex: '1 1 220px' }}>{candidate.path}</span>
+                  <span style={{ fontSize: 11, opacity: 0.6 }}>{candidate.source}</span>
+                  {candidate.exists && candidate.switchable && candidate.kind !== 'bash' ? (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => { setPathDraft(candidate.path); setPathCheck({ ok: true, text: t('pathOk') }) }}
+                    >
+                      {t('useThis')}
+                    </button>
+                  ) : null}
+                  {candidate.warning === undefined ? null : (
+                    <div style={{ flex: '1 1 100%', fontSize: 11, color: '#b26a00', lineHeight: 1.6 }}>
+                      {candidate.warning}
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
           </div>
         )}
       </div>
